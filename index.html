@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Milo Media</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background-color: #121212;
+  color: #fff;
+  margin: 0;
+  padding: 0;
+}
+header {
+  background-color: #1f1f1f;
+  padding: 15px;
+  text-align: center;
+  font-size: 1.5em;
+  font-weight: bold;
+}
+#postForm, #feed {
+  padding: 20px;
+}
+#postForm textarea, #postForm input[type="file"] {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: none;
+  border-radius: 5px;
+  background: #2b2b2b;
+  color: #fff;
+}
+#postForm button {
+  padding: 10px;
+  font-size: 1em;
+  background: #007bff;
+  border: none;
+  border-radius: 5px;
+  color: #fff;
+  cursor: pointer;
+}
+#postForm button:hover {
+  background: #0056b3;
+}
+.post {
+  background: #1f1f1f;
+  padding: 15px;
+  margin-bottom: 15px;
+  border-radius: 8px;
+}
+.post img.post-img {
+  max-width: 100%;
+  margin-top: 10px;
+  border-radius: 8px;
+}
+.post-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.post-header img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  margin-right: 10px;
+}
+.timestamp {
+  font-size: 0.8em;
+  color: #aaa;
+  margin-top: 8px;
+}
+.like-btn, .delete-btn {
+  cursor: pointer;
+  margin-right: 10px;
+  font-size: 0.9em;
+}
+.like-btn:hover { color: #ff5252; }
+.delete-btn:hover { color: #ff0000; }
+.comment {
+  background: #2a2a2a;
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: 5px;
+}
+.comment input {
+  width: calc(100% - 20px);
+  padding: 5px;
+  margin-top: 5px;
+  border-radius: 5px;
+  border: none;
+}
+.settings-btn {
+  position: fixed;
+  top: 15px;
+  right: 15px;
+  background: #007bff;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+  width: 40px;
+  height: 40px;
+  font-size: 1.2em;
+  cursor: pointer;
+}
+.modal {
+  display: none;
+  position: fixed;
+  z-index: 1000;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.8);
+  justify-content: center;
+  align-items: center;
+}
+.modal-content {
+  background: #1f1f1f;
+  padding: 20px;
+  border-radius: 10px;
+  width: 90%;
+  max-width: 400px;
+  text-align: center;
+}
+.modal-content input {
+  width: 100%;
+  margin: 10px 0;
+  padding: 10px;
+  border: none;
+  border-radius: 5px;
+  background: #2b2b2b;
+  color: #fff;
+}
+.modal-content button {
+  margin-top: 10px;
+  padding: 10px;
+  background: #007bff;
+  border: none;
+  border-radius: 5px;
+  color: #fff;
+  cursor: pointer;
+}
+</style>
+</head>
+<body>
+
+<header>Milo Media</header>
+<button class="settings-btn" onclick="openSettings()">⚙️</button>
+
+<section id="postForm">
+  <textarea id="postContent" rows="3" placeholder="What's on your mind?"></textarea>
+  <input type="file" id="postImage" accept="image/*">
+  <button onclick="addPost()">Post</button>
+</section>
+
+<section id="feed"></section>
+
+<!-- Welcome Modal -->
+<div id="welcomeModal" class="modal">
+  <div class="modal-content">
+    <h2>👋 Welcome to Milo Media!</h2>
+    <p>Your personal mini social media app.</p>
+    <button onclick="closeWelcome()">Continue</button>
+  </div>
+</div>
+
+<!-- Profile Setup Modal -->
+<div id="profileModal" class="modal">
+  <div class="modal-content">
+    <h2>Set Up Your Profile</h2>
+    <input type="text" id="usernameInput" placeholder="Enter your name">
+    <input type="file" id="avatarInput" accept="image/*">
+    <button onclick="saveProfile()">Save</button>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="modal">
+  <div class="modal-content">
+    <h2>Settings</h2>
+    <input type="text" id="settingsName" placeholder="Change your name">
+    <input type="file" id="settingsAvatar" accept="image/*">
+    <label style="display:block; margin-top:10px;">
+      <input type="checkbox" id="censorToggle" onchange="toggleCensor()"> Censor Bad Words
+    </label>
+    <button onclick="updateProfile()">Update Profile</button>
+    <button onclick="clearData()">Delete All Data</button>
+    <button onclick="closeSettings()">Close</button>
+  </div>
+</div>
+
+<script>
+const defaultAvatar = "https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png";
+let currentUser = JSON.parse(localStorage.getItem("profile")) || { username: "User", avatar: defaultAvatar };
+let censorEnabled = JSON.parse(localStorage.getItem("censorEnabled")) || false;
+const badWords = ["badword1", "badword2", "badword3"];
+
+window.onload = function() {
+  requestNotificationPermission();
+  if (!localStorage.getItem("visited")) {
+    document.getElementById("welcomeModal").style.display = "flex";
+    localStorage.setItem("visited", "true");
+  } else if (!localStorage.getItem("profile")) {
+    document.getElementById("profileModal").style.display = "flex";
+  }
+  document.getElementById("censorToggle").checked = censorEnabled;
+  loadPosts();
+};
+
+function closeWelcome() {
+  document.getElementById("welcomeModal").style.display = "none";
+  document.getElementById("profileModal").style.display = "flex";
+}
+
+function saveProfile() {
+  const username = document.getElementById("usernameInput").value.trim();
+  const avatarInput = document.getElementById("avatarInput");
+  if (username) currentUser.username = username;
+  if (avatarInput.files && avatarInput.files[0]) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      currentUser.avatar = e.target.result;
+      localStorage.setItem("profile", JSON.stringify(currentUser));
+      document.getElementById("profileModal").style.display = "none";
+    };
+    reader.readAsDataURL(avatarInput.files[0]);
+  } else {
+    currentUser.avatar = defaultAvatar;
+    localStorage.setItem("profile", JSON.stringify(currentUser));
+    document.getElementById("profileModal").style.display = "none";
+  }
+}
+
+function updateProfile() {
+  const newName = document.getElementById("settingsName").value.trim();
+  const newAvatar = document.getElementById("settingsAvatar");
+  if (newName) currentUser.username = newName;
+  if (newAvatar.files && newAvatar.files[0]) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      currentUser.avatar = e.target.result;
+      localStorage.setItem("profile", JSON.stringify(currentUser));
+      alert("Profile updated!");
+    };
+    reader.readAsDataURL(newAvatar.files[0]);
+  } else {
+    localStorage.setItem("profile", JSON.stringify(currentUser));
+    alert("Profile updated!");
+  }
+}
+
+function addPost() {
+  const content = document.getElementById("postContent").value.trim();
+  const imageInput = document.getElementById("postImage");
+  if (!content && !imageInput.files[0]) return;
+  const timestamp = new Date().toLocaleString();
+  let posts = JSON.parse(localStorage.getItem("posts")) || [];
+  const post = { id: Date.now(), user: currentUser, content, image: null, timestamp, likes: 0, comments: [] };
+  if (imageInput.files[0]) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      post.image = e.target.result;
+      posts.unshift(post);
+      localStorage.setItem("posts", JSON.stringify(posts));
+      displayPost(post, true);
+      showNewPostNotification(post);
+      document.getElementById("postContent").value = "";
+      imageInput.value = "";
+    };
+    reader.readAsDataURL(imageInput.files[0]);
+  } else {
+    posts.unshift(post);
+    localStorage.setItem("posts", JSON.stringify(posts));
+    displayPost(post, true);
+    showNewPostNotification(post);
+    document.getElementById("postContent").value = "";
+  }
+}
+
+function loadPosts() {
+  const posts = JSON.parse(localStorage.getItem("posts")) || [];
+  posts.forEach(post => displayPost(post, false));
+}
+
+function displayPost(post, prepend) {
+  const feed = document.getElementById("feed");
+  const div = document.createElement("div");
+  div.className = "post";
+  div.id = "post-" + post.id;
+  div.innerHTML = `
+    <div class="post-header">
+      <img src="${post.user.avatar || defaultAvatar}">
+      <strong>${post.user.username}</strong>
+    </div>
+    <div>${escapeHTML(censorText(post.content))}</div>
+    ${post.image ? `<img class="post-img" src="${post.image}">` : ""}
+    <div class="timestamp">${post.timestamp}</div>
+    <span class="like-btn" onclick="likePost(${post.id})">❤️ ${post.likes}</span>
+    <span class="delete-btn" onclick="deletePost(${post.id})">🗑️ Delete</span>
+    <div class="comment-section">
+      <input placeholder="Add comment..." onkeydown="addComment(event, ${post.id})">
+      <div class="comments"></div>
+    </div>
+  `;
+  if (prepend) feed.prepend(div); else feed.appendChild(div);
+  post.comments.forEach(c => displayComment(c, div.querySelector(".comments")));
+}
+
+function likePost(id) {
+  let posts = JSON.parse(localStorage.getItem("posts")) || [];
+  const post = posts.find(p => p.id === id);
+  if (post) {
+    post.likes++;
+    localStorage.setItem("posts", JSON.stringify(posts));
+    document.querySelector(`#post-${id} .like-btn`).innerHTML = `❤️ ${post.likes}`;
+    if (Notification.permission === "granted" && post.user.username !== currentUser.username) {
+      new Notification("Milo Media", { body: `${currentUser.username} liked your post.`, icon: currentUser.avatar || defaultAvatar });
+    }
+  }
+}
+
+function deletePost(id) {
+  let posts = JSON.parse(localStorage.getItem("posts")) || [];
+  posts = posts.filter(p => p.id !== id);
+  localStorage.setItem("posts", JSON.stringify(posts));
+  document.getElementById("post-" + id).remove();
+}
+
+function addComment(event, postId) {
+  if (event.key === "Enter") {
+    const input = event.target;
+    const text = input.value.trim();
+    if (!text) return;
+    let posts = JSON.parse(localStorage.getItem("posts")) || [];
+    const post = posts.find(p => p.id === postId);
+    if (post) {
+      const comment = { username: currentUser.username, text };
+      post.comments.push(comment);
+      localStorage.setItem("posts", JSON.stringify(posts));
+      displayComment(comment, input.parentElement.querySelector(".comments"));
+      if (Notification.permission === "granted" && post.user.username !== currentUser.username) {
+        new Notification("Milo Media", { body: `${currentUser.username} commented on your post.`, icon: currentUser.avatar || defaultAvatar });
+      }
+    }
+    input.value = "";
+  }
+}
+
+function displayComment(comment, container) {
+  const div = document.createElement("div");
+  div.className = "comment";
+  div.innerHTML = `<strong>${escapeHTML(comment.username)}</strong>: ${escapeHTML(censorText(comment.text))}`;
+  container.appendChild(div);
+}
+
+function openSettings() { document.getElementById("settingsModal").style.display = "flex"; }
+function closeSettings() { document.getElementById("settingsModal").style.display = "none"; }
+function clearData() { if (confirm("Are you sure you want to delete all data?")) { localStorage.clear(); location.reload(); } }
+function escapeHTML(str) { return str.replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[m])); }
+
+function censorText(text) {
+  if (!censorEnabled) return text;
+  let censored = text;
+  badWords.forEach(word => {
+    const regex = new RegExp(`\\b${word}\\b`, "gi");
+    censored = censored.replace(regex, "****");
+  });
+  return censored;
+}
+
+function toggleCensor() {
+  censorEnabled = document.getElementById("censorToggle").checked;
+  localStorage.setItem("censorEnabled", JSON.stringify(censorEnabled));
+  if (Notification.permission === "granted") {
+    new Notification("Milo Media", { body: `Censorship ${censorEnabled ? "enabled" : "disabled"}`, icon: defaultAvatar });
+  } else {
+    alert(`Censorship ${censorEnabled ? "enabled" : "disabled"}`);
+  }
+}
+
+function requestNotificationPermission() {
+  if (!("Notification" in window)) return;
+  if (Notification.permission === "granted") showWelcomeNotification();
+  else if (Notification.permission !== "denied") Notification.requestPermission().then(permission => { if (permission === "granted") showWelcomeNotification(); });
+}
+
+function showWelcomeNotification() {
+  new Notification("Milo Media", { body: "Welcome back to Milo Media! 🎉", icon: defaultAvatar });
+}
+
+function showNewPostNotification(post) {
+  if (Notification.permission === "granted") {
+    new Notification("New post on Milo Media!", { body: `${post.user.username} just posted: "${post.content || "📸 Photo"}"`, icon: post.user.avatar || defaultAvatar });
+  }
+}
+</script>
+
+</body>
+</html>
